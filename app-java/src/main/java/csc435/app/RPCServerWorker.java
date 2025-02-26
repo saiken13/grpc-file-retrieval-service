@@ -1,22 +1,40 @@
 package csc435.app;
 
+import io.grpc.Server;
+import io.grpc.ServerBuilder;
+
 public class RPCServerWorker implements Runnable {
     private IndexStore store;
-    // TO-DO keep track of the gRPC Server object
+    private Server server;
+    private final int port;
 
-    public RPCServerWorker(IndexStore store) {
+    public RPCServerWorker(IndexStore store, int port) {
         this.store = store;
+        this.port = port;
     }
 
     @Override
     public void run() {
-        // TO-DO build the gRPC Server
-        // TO-DO register the FileRetrievalEngineService service with the gRPC Server
-        // TO-DO start the gRPC Server
+        try {
+            server = ServerBuilder.forPort(port)
+                .addService(new FileRetrievalEngineService(store))
+                .build()
+                .start();
+            System.out.println("✅ Server started on port " + port);
+            server.awaitTermination();
+        } catch (Exception e) {
+            System.err.println("❌ ERROR: Server failed - " + e.getMessage());
+        }
     }
 
     public void shutdown() {
-        // TO-DO shutdown the gRPC server
-        // TO-DO wait for the gRPC server to shutdown
+        if (server != null) {
+            server.shutdown();
+            try {
+                server.awaitTermination();
+            } catch (InterruptedException e) {
+                System.err.println("❌ ERROR: Server shutdown interrupted - " + e.getMessage());
+            }
+        }
     }
 }

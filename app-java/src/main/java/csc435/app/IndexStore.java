@@ -2,51 +2,77 @@ package csc435.app;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-
-// Data structure that stores a document number and the number of time a word/term appears in the document
-class DocFreqPair {
-    public long documentNumber;
-    public long wordFrequency;
-
-    public DocFreqPair(long documentNumber, long wordFrequency) {
-        this.documentNumber = documentNumber;
-        this.wordFrequency = wordFrequency;
-    }
-}
+import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class IndexStore {
-    // TO-DO declare data structure that keeps track of the DocumentMap
-    // TO-DO declare data structures that keeps track of the TermInvertedIndex
-    // TO-DO declare two locks, one for the DocumentMap and one for the TermInvertedIndex
+    private final Map<String, Long> documentMap;
+    private final Map<String, ArrayList<DocFreqPair>> termIndex;
+    private final ReentrantLock docLock;
+    private final ReentrantLock termLock;
+    private long nextDocNumber;
+
+    // Define DocFreqPair locally
+    public static class DocFreqPair {
+        public long documentNumber;
+        public long wordFrequency;
+
+        public DocFreqPair(long documentNumber, long wordFrequency) {
+            this.documentNumber = documentNumber;
+            this.wordFrequency = wordFrequency;
+        }
+    }
 
     public IndexStore() {
-        // TO-DO initialize the DocumentMap and TermInvertedIndex members
+        documentMap = new HashMap<>();
+        termIndex = new HashMap<>();
+        docLock = new ReentrantLock();
+        termLock = new ReentrantLock();
+        nextDocNumber = 1;
     }
 
     public long putDocument(String documentPath) {
-        long documentNumber = 0;
-        // TO-DO assign a unique number to the document path and return the number
-        // IMPORTANT! you need to make sure that only one thread at a time can access this method
-
-        return documentNumber;
+        docLock.lock();
+        try {
+            return documentMap.computeIfAbsent(documentPath, k -> nextDocNumber++);
+        } finally {
+            docLock.unlock();
+        }
     }
 
     public String getDocument(long documentNumber) {
-        String documentPath = "";
-        // TO-DO retrieve the document path that has the given document number
-
-        return documentPath;
+        docLock.lock();
+        try {
+            for (Map.Entry<String, Long> entry : documentMap.entrySet()) {
+                if (entry.getValue().equals(documentNumber)) {
+                    return entry.getKey();
+                }
+            }
+            return "";
+        } finally {
+            docLock.unlock();
+        }
     }
 
     public void updateIndex(long documentNumber, HashMap<String, Long> wordFrequencies) {
-        // TO-DO update the TermInvertedIndex with the word frequencies of the specified document
-        // IMPORTANT! you need to make sure that only one thread at a time can access this method
+        termLock.lock();
+        try {
+            for (Map.Entry<String, Long> entry : wordFrequencies.entrySet()) {
+                String term = entry.getKey().toLowerCase();
+                termIndex.computeIfAbsent(term, k -> new ArrayList<>())
+                    .add(new DocFreqPair(documentNumber, entry.getValue()));
+            }
+        } finally {
+            termLock.unlock();
+        }
     }
 
     public ArrayList<DocFreqPair> lookupIndex(String term) {
-        ArrayList<DocFreqPair> results = new ArrayList<>();
-        // TO-DO return the document and frequency pairs for the specified term
-
-        return results;
+        termLock.lock();
+        try {
+            return new ArrayList<>(termIndex.getOrDefault(term.toLowerCase(), new ArrayList<>()));
+        } finally {
+            termLock.unlock();
+        }
     }
 }

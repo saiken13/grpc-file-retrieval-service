@@ -1,6 +1,7 @@
 package csc435.app;
 
-import java.lang.System;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Scanner;
 
 public class ClientAppInterface {
@@ -8,53 +9,62 @@ public class ClientAppInterface {
 
     public ClientAppInterface(ClientProcessingEngine engine) {
         this.engine = engine;
-
-        // TO-DO implement constructor
-        // keep track of the connection with the client
     }
 
     public void readCommands() {
-        // TO-DO implement the read commands method
         Scanner sc = new Scanner(System.in);
         String command;
         
         while (true) {
             System.out.print("> ");
-            
-            // read from command line
-            command = sc.nextLine();
+            command = sc.nextLine().trim();
 
-            // if the command is quit, terminate the program       
-            if (command.compareTo("quit") == 0) {
+            if (command.equals("quit")) {
+                System.out.println("Exiting...");
                 break;
             }
 
-            // if the command begins with connect, connect to the given server
-            if (command.length() >= 7 && command.substring(0, 7).compareTo("connect") == 0) {
-                // TO-DO implement index operation
-                // call the connect method from the server side engine
+            if (command.startsWith("connect")) {
+                String[] parts = command.split("\\s+", 3);
+                if (parts.length != 3) {
+                    System.out.println("Usage: connect <server_ip> <port>");
+                    continue;
+                }
+                engine.connect(parts[1], parts[2]);
                 continue;
             }
 
-            // if the command begins with get_info, print the client ID
-            if (command.length() >= 7 && command.substring(0, 8).compareTo("get_info") == 0) {
-                // TO-DO parse command cand call getInfo on the processing engine
-                // TO-DO print the client ID
+            if (command.equals("get_info")) {
+                int clientId = (int) engine.getInfo();
+                System.out.println("Client ID: " + clientId);
                 continue;
             }
             
-            // if the command begins with index, index the files from the specified directory
-            if (command.length() >= 5 && command.substring(0, 5).compareTo("index") == 0) {
-                // TO-DO implement index operation
-                // call the index method on the serve side engine and pass the folder to be indexed
+            if (command.startsWith("index")) {
+                String[] parts = command.split("\\s+", 2);
+                if (parts.length != 2) {
+                    System.out.println("Usage: index <folder_path>");
+                    continue;
+                }
+                ClientProcessingEngine.IndexResult result = engine.indexFiles(parts[1]);
+                System.out.printf("Completed indexing %d bytes of data%n", result.totalBytesRead);
+                System.out.printf("Completed indexing in %.3f seconds%n", result.executionTime);
                 continue;
             }
-            
 
-            // if the command begins with search, search for files that matches the query
-            if (command.length() >= 6 && command.substring(0, 6).compareTo("search") == 0) {
-                // TO-DO implement index operation
-                // extract the terms and call the server side engine method to search the terms for files
+            if (command.startsWith("search")) {
+                String[] parts = command.split("\\s+", 2);
+                if (parts.length != 2) {
+                    System.out.println("Usage: search <term1> <term2> ...");
+                    continue;
+                }
+                ClientProcessingEngine.SearchResult result = engine.searchFiles(new ArrayList<>(Arrays.asList(parts[1].split("\\s+"))));
+                System.out.printf("Search completed in %.1f seconds%n", result.executionTime);
+                System.out.printf("Search results (top 10 out of %d):%n", result.documentFrequencies.size());
+                for (int i = 0; i < Math.min(10, result.documentFrequencies.size()); i++) {
+                    ClientProcessingEngine.DocPathFreqPair pair = result.documentFrequencies.get(i);
+                    System.out.printf("* %s:%d%n", pair.documentPath, pair.wordFrequency);
+                }
                 continue;
             }
 

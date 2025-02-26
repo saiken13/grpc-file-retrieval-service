@@ -2,12 +2,17 @@ package csc435.app;
 
 import io.grpc.stub.StreamObserver;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+
 public class FileRetrievalEngineService extends FileRetrievalEngineGrpc.FileRetrievalEngineImplBase {
     private IndexStore store;
-    // TO-DO keep track of the client IDs
-    
+    private int nextClientId;
+
     public FileRetrievalEngineService(IndexStore store) {
         this.store = store;
+        this.nextClientId = 1;
     }
 
     @Override
@@ -29,24 +34,49 @@ public class FileRetrievalEngineService extends FileRetrievalEngineGrpc.FileRetr
     }
 
     private RegisterRep doRegister() {
-        // TO-DO generate a client ID
-        //       return the client ID as a RegisterRep reply
-
-        return RegisterRep.newBuilder().build();
+        int clientId = nextClientId++;
+        return RegisterRep.newBuilder().setClientId(clientId).build();
     }
 
     private IndexRep doIndex(IndexReq request) {
-        // TO-DO update global index with temporary index received from the request
-        // TO-DO send an OK message as the reply
-
-        return IndexRep.newBuilder().build();
+        long docNumber = store.putDocument(request.getDocumentPath());
+        store.updateIndex(docNumber, new HashMap<>(request.getWordFrequenciesMap()));
+        return IndexRep.newBuilder().setAck("OK").build();
     }
 
     private SearchRep doSearch(SearchReq request) {
-        // TO-DO do lookup over the global index given the search term from the request
-        // TO-DO send the results as the reply message
+        Map<Long, Long> combinedResults = null;
+        for (String term : request.getTermsList()) {
+            ArrayList<IndexStore.DocFreqPair> termResults = store.lookupIndex(term.toLowerCase());
+            Map<Long, Long> docFrequencies = new HashMap<>();
+            for (IndexStore.DocFreqPair pair : termResults) {
+                docFrequencies.put(pair.documentNumber, pair.wordFrequency);
+            }
 
-        return SearchRep.newBuilder().build();
+            if (combinedResults == null) {
+                combinedResults = docFrequencies;
+            } else {
+                combinedResults.keySet().retainAll(docFrequencies.keySet());
+                for (Long doc : combinedResults.keySet()) {
+                    combinedResults.put(doc, combinedResults.get(doc) + docFrequencies.get(doc));
+                }
+            }
+        }
+
+        SearchRep.Builder reply = SearchRep.newBuilder();
+        if (combinedResults == null || combinedResults.isEmpty()) {
+            return reply.build();
+        }
+
+        Map<String, Long> searchResults = new HashMap<>();
+        ArrayList<Map.Entry<Long, Long>> sortedResults = new ArrayList<>(combinedResults.entrySet());
+        sortedResults.sort(Map.Entry.<Long, Long>comparingByValue().reversed());
+        for (int i = 0; i < Math.min(10, sortedResults.size()); i++) {
+            Map.Entry<Long, Long> entry = sortedResults.get(i);
+            String path = store.getDocument(entry.getKey());
+            searchResults.put(path, entry.getValue());
+        }
+        reply.putAllSearchResults(searchResults);
+        return reply.build();
     }
-
 }

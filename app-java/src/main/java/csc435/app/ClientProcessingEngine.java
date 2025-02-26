@@ -1,85 +1,128 @@
 package csc435.app;
 
 import csc435.app.FileRetrievalEngineGrpc.FileRetrievalEngineBlockingStub;
-
+import io.grpc.ManagedChannel;
 import io.grpc.Grpc;
 import io.grpc.InsecureChannelCredentials;
-import io.grpc.ManagedChannel;
 
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
-
-class IndexResult {
-    public double executionTime;
-    public long totalBytesRead;
-
-    public IndexResult(double executionTime, long totalBytesRead) {
-        this.executionTime = executionTime;
-        this.totalBytesRead = totalBytesRead;
-    }
-}
-
-class DocPathFreqPair {
-    public String documentPath;
-    public long wordFrequency;
-
-    public DocPathFreqPair(String documentPath, long wordFrequency) {
-        this.documentPath = documentPath;
-        this.wordFrequency = wordFrequency;
-    }
-}
-
-class SearchResult {
-    public double excutionTime;
-    public ArrayList<DocPathFreqPair> documentFrequencies;
-
-    public SearchResult(double executionTime, ArrayList<DocPathFreqPair> documentFrequencies) {
-        this.excutionTime = executionTime;
-        this.documentFrequencies = documentFrequencies;
-    }
-}
+import java.util.HashMap;
+import java.util.Map;
 
 public class ClientProcessingEngine {
-    // TO-DO keep track of the connection
-    ManagedChannel channel;
-    FileRetrievalEngineBlockingStub stub;
+    private ManagedChannel channel;
+    private FileRetrievalEngineBlockingStub stub;
+    private int clientId;  // Changed to int per proto (int32)
 
     public ClientProcessingEngine() { }
 
     public IndexResult indexFiles(String folderPath) {
-        IndexResult result = new IndexResult(0.0, 0);
+        long startTime = System.nanoTime();
+        long totalBytesRead = 0;
 
-        // TO-DO get the start time
-        // TO-DO crawl the folder path and extrac all file paths
-        // TO-DO for each file extract all terms/words and count their frequencies
-        // TO-DO increment the total number of bytes read
-        // TO-DO for each file perform a remote procedure call to the server by calling the gRPC client stub
-        // TO-DO get the stop time and calculate the execution time
-        // TO-DO return the execution time and the total number of bytes read
+        try {
+            java.nio.file.Path folder = Paths.get(folderPath);
+            if (!Files.exists(folder) || !Files.isDirectory(folder)) {
+                System.err.println("❌ ERROR: Directory does not exist or is not a directory - " + folderPath);
+                return new IndexResult(0, 0, 0);
+            }
 
-        return result;
+            for (java.nio.file.Path filePath : Files.walk(folder).filter(Files::isRegularFile).toList()) {
+                String content = new String(Files.readAllBytes(filePath));
+                totalBytesRead += content.length();
+
+                Map<String, Long> wordFrequencies = new HashMap<>();
+                String[] words = content.split("[^a-zA-Z0-9_-]+");
+                for (String word : words) {
+                    if (word.length() >= 4) {
+                        wordFrequencies.merge(word.toLowerCase(), 1L, Long::sum);
+                    }
+                }
+
+                IndexReq request = IndexReq.newBuilder()
+                    .setClientId(clientId)  // Added per proto
+                    .setDocumentPath(filePath.toString())
+                    .putAllWordFrequencies(wordFrequencies)
+                    .build();
+                stub.computeIndex(request);
+            }
+
+            double executionTime = (System.nanoTime() - startTime) / 1.0e9;
+            double throughputMBps = (totalBytesRead / 1_048_576.0) / executionTime;  // MB/s
+            return new IndexResult(executionTime, totalBytesRead, throughputMBps);
+        } catch (Exception e) {
+            System.err.println("❌ ERROR: Indexing failed - " + e.getMessage());
+            return new IndexResult(0, totalBytesRead, 0);
+        }
     }
-    
-    public SearchResult searchFiles(ArrayList<String> terms) {
-        SearchResult result = new SearchResult(0.0, new ArrayList<DocPathFreqPair>());
-        
-        // TO-DO get the start time
-        // TO-DO perform a remote procedure call to the server by calling the gRPC client stub
-        // TO-DO get the stop time and calculate the execution time
-        // TO-DO return the execution time and the top 10 documents and frequencies
 
-        return result;
+    public SearchResult searchFiles(ArrayList<String> terms) {
+        long startTime = System.nanoTime();
+        SearchReq request = SearchReq.newBuilder()
+            .addAllTerms(terms)
+            .build();
+        SearchRep response = stub.computeSearch(request);
+
+        ArrayList<DocPathFreqPair> results = new ArrayList<>();
+        for (Map.Entry<String, Long> entry : response.getSearchResultsMap().entrySet()) {
+            results.add(new DocPathFreqPair("Client " + clientId + ":" + entry.getKey(), entry.getValue()));
+        }
+
+        double executionTime = (System.nanoTime() - startTime) / 1.0e9;
+        return new SearchResult(executionTime, results, results.size());
     }
 
     public long getInfo() {
-        // TO-DO return the client ID
-
-        return 0;
+        return clientId;
     }
 
     public void connect(String serverIP, String serverPort) {
-        // TO-DO create communication channel with the gRPC Server
-        // TO-DO create gRPC client stub
-        // TO-DO perform a remote procedure call to the server by calling the gRPC client stub
-        // TO-DO store the client ID
+        try {
+            channel = Grpc.newChannelBuilder(serverIP + ":" + serverPort, InsecureChannelCredentials.create())
+                .build();
+            stub = FileRetrievalEngineGrpc.newBlockingStub(channel);
+            RegisterRep response = stub.register(com.google.protobuf.Empty.getDefaultInstance());
+            clientId = response.getClientId();
+            System.out.println("Connection successful!");
+        } catch (Exception e) {
+            System.err.println("❌ ERROR: Connection failed - " + e.getMessage());
+        }
     }
-}
+
+    // Inner classes
+    public static class IndexResult {
+        public double executionTime;
+        public long totalBytesRead;
+        public double throughputMBps;
+
+        public IndexResult(double executionTime, long totalBytesRead, double throughputMBps) {
+            this.executionTime = executionTime;
+            this.totalBytesRead = totalBytesRead;
+            this.throughputMBps = throughputMBps;
+        }
+    }
+
+    public static class DocPathFreqPair {
+        public String documentPath;
+        public long wordFrequency;
+
+        public DocPathFreqPair(String documentPath, long wordFrequency) {
+            this.documentPath = documentPath;
+            this.wordFrequency = wordFrequency;
+        }
+    }
+
+    public static class SearchResult {
+        public double executionTime;  // Fixed typo from excutionTime
+        public ArrayList<DocPathFreqPair> documentFrequencies;
+        public int totalResults;
+
+        public SearchResult(double executionTime, ArrayList<DocPathFreqPair> documentFrequencies, int totalResults) {
+            this.executionTime = executionTime;
+            this.documentFrequencies = documentFrequencies;  // Fixed to use ArrayList directly
+            this.totalResults = totalResults;
+        }
+    }
+}  // Closes ClientProcessingEngine class
