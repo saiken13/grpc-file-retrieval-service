@@ -7,12 +7,12 @@ import java.util.concurrent.locks.ReentrantLock;
 
 public class IndexStore {
     private final Map<String, Long> documentMap;
+    private final Map<Long, Integer> clientMap;  // New: tracks client ID per document
     private final Map<String, ArrayList<DocFreqPair>> termIndex;
     private final ReentrantLock docLock;
     private final ReentrantLock termLock;
     private long nextDocNumber;
 
-    // Define DocFreqPair locally
     public static class DocFreqPair {
         public long documentNumber;
         public long wordFrequency;
@@ -25,16 +25,23 @@ public class IndexStore {
 
     public IndexStore() {
         documentMap = new HashMap<>();
+        clientMap = new HashMap<>();
         termIndex = new HashMap<>();
         docLock = new ReentrantLock();
         termLock = new ReentrantLock();
         nextDocNumber = 1;
     }
 
-    public long putDocument(String documentPath) {
+    public long putDocument(String documentPath, int clientId) {  // Added clientId
         docLock.lock();
         try {
-            return documentMap.computeIfAbsent(documentPath, k -> nextDocNumber++);
+            Long docNumber = documentMap.get(documentPath);
+            if (docNumber == null) {
+                docNumber = nextDocNumber++;
+                documentMap.put(documentPath, docNumber);
+                clientMap.put(docNumber, clientId);
+            }
+            return docNumber;
         } finally {
             docLock.unlock();
         }
@@ -49,6 +56,15 @@ public class IndexStore {
                 }
             }
             return "";
+        } finally {
+            docLock.unlock();
+        }
+    }
+
+    public int getClientId(long documentNumber) {  // New method
+        docLock.lock();
+        try {
+            return clientMap.getOrDefault(documentNumber, 0);
         } finally {
             docLock.unlock();
         }

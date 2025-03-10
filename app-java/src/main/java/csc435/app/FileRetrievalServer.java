@@ -8,8 +8,8 @@ public class FileRetrievalServer {
         }
 
         int serverPort = Integer.parseInt(args[0]);
-
-        IndexStore store = new IndexStore();
+        
+        IndexStore store = new IndexStore();  // Fresh store per run
         ServerProcessingEngine engine = new ServerProcessingEngine(store);
         ServerAppInterface appInterface = new ServerAppInterface(engine);
         

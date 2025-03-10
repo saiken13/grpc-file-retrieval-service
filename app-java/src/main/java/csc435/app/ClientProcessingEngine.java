@@ -58,22 +58,21 @@ public class ClientProcessingEngine {
         }
     }
 
-    public SearchResult searchFiles(ArrayList<String> terms) {
-        long startTime = System.nanoTime();
-        SearchReq request = SearchReq.newBuilder()
-            .addAllTerms(terms)
-            .build();
-        SearchRep response = stub.computeSearch(request);
+public SearchResult searchFiles(ArrayList<String> terms) {
+    long startTime = System.nanoTime();
+    SearchReq request = SearchReq.newBuilder()
+        .addAllTerms(terms)
+        .build();
+    SearchRep response = stub.computeSearch(request);
 
-        ArrayList<DocPathFreqPair> results = new ArrayList<>();
-        for (Map.Entry<String, Long> entry : response.getSearchResultsMap().entrySet()) {
-            results.add(new DocPathFreqPair("Client " + clientId + ":" + entry.getKey(), entry.getValue()));
-        }
-
-        double executionTime = (System.nanoTime() - startTime) / 1.0e9;
-        return new SearchResult(executionTime, results, results.size());
+    ArrayList<DocPathFreqPair> results = new ArrayList<>();
+    for (Map.Entry<String, Long> entry : response.getSearchResultsMap().entrySet()) {
+        results.add(new DocPathFreqPair(entry.getKey(), entry.getValue()));  // Use server-provided key
     }
 
+    double executionTime = (System.nanoTime() - startTime) / 1.0e9;
+    return new SearchResult(executionTime, results, results.size());
+}
     public long getInfo() {
         return clientId;
     }

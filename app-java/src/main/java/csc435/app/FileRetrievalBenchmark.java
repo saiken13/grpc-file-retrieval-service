@@ -15,7 +15,6 @@ public class FileRetrievalBenchmark {
         int numberOfClients = Integer.parseInt(args[2]);
         ArrayList<String> datasetPaths = new ArrayList<>(Arrays.asList(Arrays.copyOfRange(args, 3, args.length)));
 
-        long startTime = System.nanoTime();
         ArrayList<Thread> threads = new ArrayList<>();
         ArrayList<BenchmarkWorker> workers = new ArrayList<>();
 
@@ -36,17 +35,12 @@ public class FileRetrievalBenchmark {
             }
         }
 
-        double indexingTime = (System.nanoTime() - startTime) / 1.0e9;
-        System.out.printf("Completed indexing in %.3f seconds%n", indexingTime);
-
         if (!workers.isEmpty()) {
             BenchmarkWorker searchClient = workers.get(0);
-            System.out.println("Searching the");
-            searchClient.search(new ArrayList<>(Arrays.asList("the")));
-            System.out.println("Searching child-like");
-            searchClient.search(new ArrayList<>(Arrays.asList("child-like")));
             System.out.println("Searching distortion AND adaptation");
             searchClient.search(new ArrayList<>(Arrays.asList("distortion", "adaptation")));
+            System.out.println("Searching coin");
+            searchClient.search(new ArrayList<>(Arrays.asList("coin")));
         }
 
         for (BenchmarkWorker worker : workers) {
@@ -70,7 +64,10 @@ public class FileRetrievalBenchmark {
         @Override
         public void run() {
             engine.connect(serverIP, serverPort);
-            engine.indexFiles(datasetPath);
+            ClientProcessingEngine.IndexResult indexResult = engine.indexFiles(datasetPath);
+            System.out.printf("Completed indexing %d bytes of data%n", indexResult.totalBytesRead);
+            System.out.printf("Completed indexing in %.3f seconds%n", indexResult.executionTime);
+            System.out.printf("Indexing Throughput: %.6e MB/s%n", indexResult.throughputMBps);
         }
 
         public void search(ArrayList<String> terms) {

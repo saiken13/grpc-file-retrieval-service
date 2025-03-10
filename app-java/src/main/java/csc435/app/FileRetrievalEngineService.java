@@ -8,11 +8,10 @@ import java.util.Map;
 
 public class FileRetrievalEngineService extends FileRetrievalEngineGrpc.FileRetrievalEngineImplBase {
     private IndexStore store;
-    private int nextClientId;
+    private int nextClientId = 1;  // Reset only if store is new
 
     public FileRetrievalEngineService(IndexStore store) {
         this.store = store;
-        this.nextClientId = 1;
     }
 
     @Override
@@ -39,7 +38,7 @@ public class FileRetrievalEngineService extends FileRetrievalEngineGrpc.FileRetr
     }
 
     private IndexRep doIndex(IndexReq request) {
-        long docNumber = store.putDocument(request.getDocumentPath());
+        long docNumber = store.putDocument(request.getDocumentPath(), request.getClientId());
         store.updateIndex(docNumber, new HashMap<>(request.getWordFrequenciesMap()));
         return IndexRep.newBuilder().setAck("OK").build();
     }
@@ -74,7 +73,8 @@ public class FileRetrievalEngineService extends FileRetrievalEngineGrpc.FileRetr
         for (int i = 0; i < Math.min(10, sortedResults.size()); i++) {
             Map.Entry<Long, Long> entry = sortedResults.get(i);
             String path = store.getDocument(entry.getKey());
-            searchResults.put(path, entry.getValue());
+            int clientId = store.getClientId(entry.getKey());
+            searchResults.put("Client " + clientId + ":" + path, entry.getValue());
         }
         reply.putAllSearchResults(searchResults);
         return reply.build();
